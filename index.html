@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>poetry log</title>
+<style>
+  :root{
+    --paper:#FFFFFF;
+    --ink:#000000;
+    --muted:#8A8A8A;
+    --danger:#A33;
+    --ui:"Avenir Next",Seravek,"Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  [data-theme="dark"]{
+    --paper:#131313;
+    --ink:#EFEFEF;
+    --muted:#7A7A7A;
+    --danger:#C97070;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--ui);
+    font-size:16px;
+    line-height:1.5;
+    padding-bottom:env(safe-area-inset-bottom);
+    transition:background .25s ease, color .25s ease;
+  }
+  button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+  input,textarea{font:inherit;color:inherit;background:none;border:none}
+  button:focus-visible{
+    outline:1.5px solid var(--ink);outline-offset:3px;
+  }
+  input:focus,textarea:focus{
+    outline:none;
+  }
+  ::placeholder{color:var(--muted);opacity:1}
+
+  .wrap{max-width:640px;margin:0 auto;padding:30px 20px 80px}
+
+  /* tabs */
+  nav{display:flex;gap:26px;margin-bottom:40px}
+  nav button{
+    font-size:.85rem;
+    letter-spacing:.14em;
+    text-transform:lowercase;
+    color:var(--muted);
+    padding:8px 2px;
+  }
+  nav button[aria-selected="true"]{
+    color:var(--ink);
+    font-weight:600;
+  }
+
+  /* write */
+  #titleInput,#editTitle{
+    font-weight:600;
+    font-size:1.45rem;
+    line-height:1.3;
+    width:100%;
+    padding:4px 0;
+    margin-bottom:24px;
+  }
+  #textInput,#editText{
+    font-size:1rem;
+    line-height:1.65;
+    width:100%;
+    min-height:46vh;
+    resize:none;
+    overflow:hidden;
+    white-space:pre-wrap;
+  }
+  .actions{
+    display:flex;align-items:center;gap:22px;
+    margin-top:30px;
+  }
+  .btn{
+    font-size:.85rem;
+    letter-spacing:.12em;
+    text-transform:lowercase;
+    background:var(--ink);
+    color:var(--paper);
+    padding:10px 22px;
+  }
+  .btn:active{opacity:.7}
+  .quiet{
+    font-size:.8rem;
+    letter-spacing:.08em;
+    color:var(--muted);
+  }
+  .quiet:hover{color:var(--ink)}
+  #saveNote{
+    font-size:.8rem;color:var(--muted);letter-spacing:.06em;
+    opacity:0;transition:opacity .4s;
+  }
+  #saveNote.show{opacity:1}
+
+  /* list */
+  #poemList{list-style:none}
+  #poemList button{
+    display:flex;justify-content:space-between;align-items:baseline;gap:16px;
+    width:100%;
+    text-align:left;
+    padding:13px 2px;
+  }
+  #poemList .t{
+    font-weight:600;
+    font-size:1.1rem;
+    line-height:1.35;
+  }
+  #poemList .d{
+    font-size:.72rem;
+    color:var(--muted);
+    letter-spacing:.06em;
+    white-space:nowrap;
+  }
+  .empty{color:var(--muted);padding:8px 2px}
+
+  /* single poem */
+  .back{
+    font-size:.8rem;letter-spacing:.12em;color:var(--muted);
+    margin-bottom:32px;display:inline-block;
+  }
+  .back:hover{color:var(--ink)}
+  #viewTitle{
+    font-weight:600;
+    font-size:1.55rem;
+    line-height:1.3;
+    margin-bottom:6px;
+  }
+  #viewDate{
+    font-size:.72rem;color:var(--muted);letter-spacing:.06em;
+    margin-bottom:36px;
+  }
+  #viewText{
+    font-size:1rem;
+    line-height:1.7;
+    white-space:pre-wrap;
+    overflow-wrap:break-word;
+  }
+  .view-actions{margin-top:48px}
+
+  /* edit */
+  #editText{min-height:40vh}
+  .danger{color:var(--danger)}
+  .danger:hover{color:var(--danger)}
+
+  /* footer */
+  footer{
+    max-width:640px;margin:0 auto;padding:0 20px 40px;
+    display:flex;align-items:center;gap:20px;
+  }
+  footer .quiet{font-size:.72rem}
+  .moons{margin-left:auto;display:flex;gap:14px}
+  .moon{
+    color:var(--muted);
+    display:flex;align-items:center;
+    padding:4px;
+  }
+  .moon[aria-pressed="true"]{color:var(--ink)}
+  .moon:hover{color:var(--ink)}
+
+  .hidden{display:none}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <nav role="tablist" aria-label="poetry log">
+    <button id="tabWrite" role="tab" aria-selected="true" onclick="showView('write')">write</button>
+    <button id="tabPoems" role="tab" aria-selected="false" onclick="showView('list')">poems</button>
+  </nav>
+
+  <!-- write -->
+  <section id="viewWrite">
+    <input id="titleInput" type="text" placeholder="title" autocomplete="off" spellcheck="false">
+    <textarea id="textInput" placeholder="&hellip;" spellcheck="false"></textarea>
+    <div class="actions">
+      <button class="btn" onclick="savePoem()">save</button>
+      <span id="saveNote">saved</span>
+    </div>
+  </section>
+
+  <!-- list -->
+  <section id="viewList" class="hidden">
+    <ul id="poemList"></ul>
+  </section>
+
+  <!-- single poem -->
+  <section id="viewPoem" class="hidden">
+    <button class="back quiet" onclick="showView('list')">&larr; all poems</button>
+    <div id="readMode">
+      <h1 id="viewTitle"></h1>
+      <p id="viewDate"></p>
+      <div id="viewText"></div>
+      <div class="view-actions">
+        <button class="quiet" onclick="startEdit()">edit</button>
+      </div>
+    </div>
+    <div id="editMode" class="hidden">
+      <input id="editTitle" type="text" autocomplete="off" spellcheck="false">
+      <textarea id="editText" spellcheck="false"></textarea>
+      <div class="actions">
+        <button class="btn" onclick="saveEdit()">save changes</button>
+        <button class="quiet" onclick="cancelEdit()">cancel</button>
+        <button class="quiet danger" onclick="deletePoem()" style="margin-left:auto">delete</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <button class="quiet" onclick="exportData()">export</button>
+  <button class="quiet" onclick="importFile.click()">import</button>
+  <input id="importFile" type="file" accept=".json,application/json" class="hidden" onchange="importData(event)">
+  <div class="moons">
+    <button class="moon" id="moonLight" aria-pressed="true" aria-label="light mode" title="light" onclick="setTheme('light')">
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="currentColor"/></svg>
+    </button>
+    <button class="moon" id="moonDark" aria-pressed="false" aria-label="dark mode" title="dark" onclick="setTheme('dark')">
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="currentColor"/><circle cx="13" cy="7.6" r="5.8" fill="var(--paper)"/></svg>
+    </button>
+  </div>
+</footer>
+
+<script>
+const KEY = 'poetry-log-v1';
+const DRAFT = 'poetry-log-draft-v1';
+const THEME = 'poetry-log-theme';
+let poems = load();
+let currentId = null;
+
+function load(){
+  try { return JSON.parse(localStorage.getItem(KEY)) || []; }
+  catch { return []; }
+}
+function persist(){
+  localStorage.setItem(KEY, JSON.stringify(poems));
+}
+
+/* ---- theme ---- */
+function setTheme(mode){
+  document.documentElement.setAttribute('data-theme', mode);
+  localStorage.setItem(THEME, mode);
+  document.getElementById('moonLight').setAttribute('aria-pressed', mode === 'light');
+  document.getElementById('moonDark').setAttribute('aria-pressed', mode === 'dark');
+}
+setTheme(localStorage.getItem(THEME) || 'dark');
+
+/* ---- draft autosave (a poem in progress survives a closed tab) ---- */
+const titleInput = document.getElementById('titleInput');
+const textInput  = document.getElementById('textInput');
+try {
+  const d = JSON.parse(localStorage.getItem(DRAFT));
+  if (d) { titleInput.value = d.title || ''; textInput.value = d.text || ''; }
+} catch {}
+function saveDraft(){
+  localStorage.setItem(DRAFT, JSON.stringify({title: titleInput.value, text: textInput.value}));
+}
+titleInput.addEventListener('input', saveDraft);
+textInput.addEventListener('input', saveDraft);
+
+/* ---- auto-grow textareas ---- */
+function autoGrow(el){
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+}
+const editText = document.getElementById('editText');
+textInput.addEventListener('input', () => autoGrow(textInput));
+editText.addEventListener('input', () => autoGrow(editText));
+autoGrow(textInput); /* size a restored draft correctly on load */
+
+/* ---- views ---- */
+function showView(name){
+  document.getElementById('viewWrite').classList.toggle('hidden', name !== 'write');
+  document.getElementById('viewList').classList.toggle('hidden', name !== 'list');
+  document.getElementById('viewPoem').classList.toggle('hidden', name !== 'poem');
+  document.getElementById('tabWrite').setAttribute('aria-selected', name === 'write');
+  document.getElementById('tabPoems').setAttribute('aria-selected', name === 'list' || name === 'poem');
+  if (name === 'list') renderList();
+  window.scrollTo(0,0);
+}
+
+/* ---- create ---- */
+function savePoem(){
+  const title = titleInput.value.trim();
+  const text  = textInput.value.replace(/\s+$/,'');
+  if (!title && !text) return;
+  poems.unshift({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+    title: title || 'untitled',
+    text,
+    created: new Date().toISOString(),
+    updated: null
+  });
+  persist();
+  titleInput.value = ''; textInput.value = '';
+  localStorage.removeItem(DRAFT);
+  const note = document.getElementById('saveNote');
+  note.classList.add('show');
+  setTimeout(() => note.classList.remove('show'), 1800);
+}
+
+/* ---- list ---- */
+function fmtDate(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'});
+}
+function renderList(){
+  const ul = document.getElementById('poemList');
+  ul.innerHTML = '';
+  if (!poems.length){
+    ul.innerHTML = '<li class="empty">nothing here yet</li>';
+    return;
+  }
+  for (const p of poems){
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.onclick = () => openPoem(p.id);
+    const t = document.createElement('span');
+    t.className = 't';
+    t.textContent = p.title;
+    const d = document.createElement('span');
+    d.className = 'd';
+    d.textContent = fmtDate(p.created);
+    b.append(t, d);
+    li.appendChild(b);
+    ul.appendChild(li);
+  }
+}
+
+/* ---- read ---- */
+function openPoem(id){
+  const p = poems.find(x => x.id === id);
+  if (!p) return;
+  currentId = id;
+  document.getElementById('viewTitle').textContent = p.title;
+  document.getElementById('viewDate').textContent =
+    fmtDate(p.created) + (p.updated ? ' \u00B7 edited ' + fmtDate(p.updated) : '');
+  document.getElementById('viewText').textContent = p.text;
+  document.getElementById('readMode').classList.remove('hidden');
+  document.getElementById('editMode').classList.add('hidden');
+  showView('poem');
+}
+
+/* ---- edit ---- */
+function startEdit(){
+  const p = poems.find(x => x.id === currentId);
+  if (!p) return;
+  document.getElementById('editTitle').value = p.title;
+  document.getElementById('editText').value = p.text;
+  document.getElementById('readMode').classList.add('hidden');
+  document.getElementById('editMode').classList.remove('hidden');
+  autoGrow(document.getElementById('editText'));
+}
+function saveEdit(){
+  const p = poems.find(x => x.id === currentId);
+  if (!p) return;
+  p.title = document.getElementById('editTitle').value.trim() || 'untitled';
+  p.text  = document.getElementById('editText').value.replace(/\s+$/,'');
+  p.updated = new Date().toISOString();
+  persist();
+  openPoem(currentId);
+}
+function cancelEdit(){
+  openPoem(currentId);
+}
+function deletePoem(){
+  const p = poems.find(x => x.id === currentId);
+  if (!p) return;
+  if (!confirm('Delete "' + p.title + '"? This cannot be undone.')) return;
+  poems = poems.filter(x => x.id !== currentId);
+  persist();
+  currentId = null;
+  showView('list');
+}
+
+/* ---- backup ---- */
+function exportData(){
+  const blob = new Blob([JSON.stringify(poems, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'poetry-log-backup-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importData(ev){
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const incoming = JSON.parse(reader.result);
+      if (!Array.isArray(incoming)) throw new Error('not a poem list');
+      const ids = new Set(poems.map(p => p.id));
+      let added = 0;
+      for (const p of incoming){
+        if (p && p.id && !ids.has(p.id)){ poems.push(p); added++; }
+      }
+      poems.sort((a,b) => (b.created||'').localeCompare(a.created||''));
+      persist();
+      alert(added + ' poem(s) imported.');
+      renderList();
+    } catch {
+      alert('Could not read that file. It should be a JSON export from this app.');
+    }
+  };
+  reader.readAsText(file);
+  ev.target.value = '';
+}
+</script>
+</body>
+</html>
