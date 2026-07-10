@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>poetry log</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cstyle%3E.m%7Bfill:%23111%7D@media(prefers-color-scheme:dark)%7B.m%7Bfill:%23EFEFEF%7D%7D%3C/style%3E%3Cdefs%3E%3Cmask id='c'%3E%3Crect width='20' height='20' fill='white'/%3E%3Ccircle cx='13' cy='7.6' r='5.8' fill='black'/%3E%3C/mask%3E%3C/defs%3E%3Ccircle class='m' cx='10' cy='10' r='7' mask='url(%23c)'/%3E%3C/svg%3E">
 <style>
   :root{
     --paper:#FFFFFF;
@@ -298,6 +299,7 @@ function savePoem(){
   });
   persist();
   titleInput.value = ''; textInput.value = '';
+  textInput.style.height = '';
   localStorage.removeItem(DRAFT);
   const note = document.getElementById('saveNote');
   note.classList.add('show');
