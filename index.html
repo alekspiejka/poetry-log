@@ -74,9 +74,20 @@
     overflow:hidden;
     white-space:pre-wrap;
   }
+  .note-field{
+    font-size:.85rem;
+    line-height:1.5;
+    width:100%;
+    color:var(--muted);
+    margin-top:26px;
+    resize:none;
+    overflow:hidden;
+    min-height:1.5em;
+  }
+  .note-field:focus{color:var(--ink)}
   .actions{
     display:flex;align-items:center;gap:22px;
-    margin-top:30px;
+    margin-top:26px;
   }
   .btn{
     font-size:.85rem;
@@ -134,13 +145,39 @@
   }
   #viewDate{
     font-size:.72rem;color:var(--muted);letter-spacing:.06em;
-    margin-bottom:36px;
+    margin-bottom:14px;
   }
+  #versionRow{
+    display:flex;flex-wrap:wrap;gap:14px;
+    margin-bottom:34px;
+  }
+  #versionRow button{
+    font-size:.72rem;
+    letter-spacing:.06em;
+    color:var(--muted);
+    padding:2px 0;
+  }
+  #versionRow button[aria-current="true"]{
+    color:var(--ink);
+    font-weight:600;
+  }
+  #versionRow button:hover{color:var(--ink)}
   #viewText{
     font-size:1rem;
     line-height:1.7;
     white-space:pre-wrap;
     overflow-wrap:break-word;
+  }
+  #viewNote{
+    margin-top:34px;
+    font-size:.85rem;
+    line-height:1.55;
+    color:var(--muted);
+    white-space:pre-wrap;
+  }
+  #viewNote::before{
+    content:"note \00B7 ";
+    letter-spacing:.08em;
   }
   .view-actions{margin-top:48px}
 
@@ -179,6 +216,7 @@
   <section id="viewWrite">
     <input id="titleInput" type="text" placeholder="title" autocomplete="off" spellcheck="false">
     <textarea id="textInput" placeholder="&hellip;" spellcheck="false"></textarea>
+    <textarea id="noteInput" class="note-field" rows="1" placeholder="note to self &mdash; what is not working yet?" spellcheck="false"></textarea>
     <div class="actions">
       <button class="btn" onclick="savePoem()">save</button>
       <span id="saveNote">saved</span>
@@ -196,7 +234,9 @@
     <div id="readMode">
       <h1 id="viewTitle"></h1>
       <p id="viewDate"></p>
+      <div id="versionRow"></div>
       <div id="viewText"></div>
+      <div id="viewNote" class="hidden"></div>
       <div class="view-actions">
         <button class="quiet" onclick="startEdit()">edit</button>
       </div>
@@ -204,10 +244,11 @@
     <div id="editMode" class="hidden">
       <input id="editTitle" type="text" autocomplete="off" spellcheck="false">
       <textarea id="editText" spellcheck="false"></textarea>
+      <textarea id="editNote" class="note-field" rows="1" placeholder="note to self &mdash; what is not working yet?" spellcheck="false"></textarea>
       <div class="actions">
-        <button class="btn" onclick="saveEdit()">save changes</button>
+        <button class="btn" onclick="saveEdit()">save as new version</button>
         <button class="quiet" onclick="cancelEdit()">cancel</button>
-        <button class="quiet danger" onclick="deletePoem()" style="margin-left:auto">delete</button>
+        <button class="quiet danger" onclick="deletePoem()" style="margin-left:auto">delete poem</button>
       </div>
     </div>
   </section>
@@ -218,10 +259,10 @@
   <button class="quiet" onclick="importFile.click()">import</button>
   <input id="importFile" type="file" accept=".json,application/json" class="hidden" onchange="importData(event)">
   <div class="moons">
-    <button class="moon" id="moonLight" aria-pressed="true" aria-label="light mode" title="light" onclick="setTheme('light')">
+    <button class="moon" id="moonLight" aria-pressed="false" aria-label="light mode" title="light" onclick="setTheme('light')">
       <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="currentColor"/></svg>
     </button>
-    <button class="moon" id="moonDark" aria-pressed="false" aria-label="dark mode" title="dark" onclick="setTheme('dark')">
+    <button class="moon" id="moonDark" aria-pressed="true" aria-label="dark mode" title="dark" onclick="setTheme('dark')">
       <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="currentColor"/><circle cx="13" cy="7.6" r="5.8" fill="var(--paper)"/></svg>
     </button>
   </div>
@@ -233,10 +274,29 @@ const DRAFT = 'poetry-log-draft-v1';
 const THEME = 'poetry-log-theme';
 let poems = load();
 let currentId = null;
+let currentVersion = null; /* index into versions of the open poem */
 
+/* ---- schema: {id, title, created, versions:[{ts, text, note}]} ---- */
+function migrate(p){
+  if (!p || typeof p !== 'object') return null;
+  if (Array.isArray(p.versions)) return p;
+  /* old single-text shape */
+  return {
+    id: p.id,
+    title: p.title || 'untitled',
+    created: p.created || new Date().toISOString(),
+    versions: [{
+      ts: p.updated || p.created || new Date().toISOString(),
+      text: p.text || '',
+      note: null
+    }]
+  };
+}
 function load(){
-  try { return JSON.parse(localStorage.getItem(KEY)) || []; }
-  catch { return []; }
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY)) || [];
+    return raw.map(migrate).filter(Boolean);
+  } catch { return []; }
 }
 function persist(){
   localStorage.setItem(KEY, JSON.stringify(poems));
@@ -251,18 +311,26 @@ function setTheme(mode){
 }
 setTheme(localStorage.getItem(THEME) || 'dark');
 
-/* ---- draft autosave (a poem in progress survives a closed tab) ---- */
+/* ---- draft autosave ---- */
 const titleInput = document.getElementById('titleInput');
 const textInput  = document.getElementById('textInput');
+const noteInput  = document.getElementById('noteInput');
 try {
   const d = JSON.parse(localStorage.getItem(DRAFT));
-  if (d) { titleInput.value = d.title || ''; textInput.value = d.text || ''; }
+  if (d) {
+    titleInput.value = d.title || '';
+    textInput.value = d.text || '';
+    noteInput.value = d.note || '';
+  }
 } catch {}
 function saveDraft(){
-  localStorage.setItem(DRAFT, JSON.stringify({title: titleInput.value, text: textInput.value}));
+  localStorage.setItem(DRAFT, JSON.stringify({
+    title: titleInput.value, text: textInput.value, note: noteInput.value
+  }));
 }
 titleInput.addEventListener('input', saveDraft);
 textInput.addEventListener('input', saveDraft);
+noteInput.addEventListener('input', saveDraft);
 
 /* ---- auto-grow textareas ---- */
 function autoGrow(el){
@@ -270,9 +338,12 @@ function autoGrow(el){
   el.style.height = el.scrollHeight + 'px';
 }
 const editText = document.getElementById('editText');
+const editNote = document.getElementById('editNote');
 textInput.addEventListener('input', () => autoGrow(textInput));
 editText.addEventListener('input', () => autoGrow(editText));
-autoGrow(textInput); /* size a restored draft correctly on load */
+noteInput.addEventListener('input', () => autoGrow(noteInput));
+editNote.addEventListener('input', () => autoGrow(editNote));
+autoGrow(textInput);
 
 /* ---- views ---- */
 function showView(name){
@@ -289,21 +360,21 @@ function showView(name){
 function savePoem(){
   const title = titleInput.value.trim();
   const text  = textInput.value.replace(/\s+$/,'');
+  const note  = noteInput.value.trim();
   if (!title && !text) return;
   poems.unshift({
     id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
     title: title || 'untitled',
-    text,
     created: new Date().toISOString(),
-    updated: null
+    versions: [{ ts: new Date().toISOString(), text, note: note || null }]
   });
   persist();
-  titleInput.value = ''; textInput.value = '';
-  textInput.style.height = '';
+  titleInput.value = ''; textInput.value = ''; noteInput.value = '';
+  textInput.style.height = ''; noteInput.style.height = '';
   localStorage.removeItem(DRAFT);
-  const note = document.getElementById('saveNote');
-  note.classList.add('show');
-  setTimeout(() => note.classList.remove('show'), 1800);
+  const flag = document.getElementById('saveNote');
+  flag.classList.add('show');
+  setTimeout(() => flag.classList.remove('show'), 1800);
 }
 
 /* ---- list ---- */
@@ -328,7 +399,8 @@ function renderList(){
     t.textContent = p.title;
     const d = document.createElement('span');
     d.className = 'd';
-    d.textContent = fmtDate(p.created);
+    const n = p.versions.length;
+    d.textContent = fmtDate(p.created) + (n > 1 ? ' \u00B7 ' + n + ' versions' : '');
     b.append(t, d);
     li.appendChild(b);
     ul.appendChild(li);
@@ -336,45 +408,81 @@ function renderList(){
 }
 
 /* ---- read ---- */
-function openPoem(id){
+function openPoem(id, vIndex){
   const p = poems.find(x => x.id === id);
   if (!p) return;
   currentId = id;
+  if (vIndex === undefined || vIndex < 0 || vIndex >= p.versions.length){
+    vIndex = p.versions.length - 1; /* latest */
+  }
+  currentVersion = vIndex;
+  const v = p.versions[vIndex];
+
   document.getElementById('viewTitle').textContent = p.title;
   document.getElementById('viewDate').textContent =
-    fmtDate(p.created) + (p.updated ? ' \u00B7 edited ' + fmtDate(p.updated) : '');
-  document.getElementById('viewText').textContent = p.text;
+    'started ' + fmtDate(p.created) +
+    (p.versions.length > 1 ? ' \u00B7 this version ' + fmtDate(v.ts) : '');
+
+  /* version row */
+  const row = document.getElementById('versionRow');
+  row.innerHTML = '';
+  if (p.versions.length > 1){
+    p.versions.forEach((ver, i) => {
+      const b = document.createElement('button');
+      b.textContent = fmtDate(ver.ts);
+      b.setAttribute('aria-current', i === vIndex);
+      b.onclick = () => openPoem(id, i);
+      row.appendChild(b);
+    });
+  }
+
+  document.getElementById('viewText').textContent = v.text;
+  const noteEl = document.getElementById('viewNote');
+  if (v.note){
+    noteEl.textContent = v.note;
+    noteEl.classList.remove('hidden');
+  } else {
+    noteEl.textContent = '';
+    noteEl.classList.add('hidden');
+  }
   document.getElementById('readMode').classList.remove('hidden');
   document.getElementById('editMode').classList.add('hidden');
   showView('poem');
 }
 
-/* ---- edit ---- */
+/* ---- edit: saving appends a new version ---- */
 function startEdit(){
   const p = poems.find(x => x.id === currentId);
   if (!p) return;
+  const v = p.versions[currentVersion];
   document.getElementById('editTitle').value = p.title;
-  document.getElementById('editText').value = p.text;
+  editText.value = v.text;
+  editNote.value = '';
   document.getElementById('readMode').classList.add('hidden');
   document.getElementById('editMode').classList.remove('hidden');
-  autoGrow(document.getElementById('editText'));
+  autoGrow(editText);
+  autoGrow(editNote);
 }
 function saveEdit(){
   const p = poems.find(x => x.id === currentId);
   if (!p) return;
   p.title = document.getElementById('editTitle').value.trim() || 'untitled';
-  p.text  = document.getElementById('editText').value.replace(/\s+$/,'');
-  p.updated = new Date().toISOString();
+  const text = editText.value.replace(/\s+$/,'');
+  const note = editNote.value.trim();
+  const latest = p.versions[p.versions.length - 1];
+  if (text !== latest.text || note){
+    p.versions.push({ ts: new Date().toISOString(), text, note: note || null });
+  }
   persist();
-  openPoem(currentId);
+  openPoem(currentId); /* jump to latest */
 }
 function cancelEdit(){
-  openPoem(currentId);
+  openPoem(currentId, currentVersion);
 }
 function deletePoem(){
   const p = poems.find(x => x.id === currentId);
   if (!p) return;
-  if (!confirm('Delete "' + p.title + '"? This cannot be undone.')) return;
+  if (!confirm('Delete "' + p.title + '" and all its versions? This cannot be undone.')) return;
   poems = poems.filter(x => x.id !== currentId);
   persist();
   currentId = null;
@@ -398,14 +506,43 @@ function importData(ev){
     try {
       const incoming = JSON.parse(reader.result);
       if (!Array.isArray(incoming)) throw new Error('not a poem list');
-      const ids = new Set(poems.map(p => p.id));
-      let added = 0;
-      for (const p of incoming){
-        if (p && p.id && !ids.has(p.id)){ poems.push(p); added++; }
+      const byId = new Map(poems.map(p => [p.id, p]));
+      let added = 0, updated = 0;
+      for (const raw of incoming){
+        const p = migrate(raw);
+        if (!p || !p.id) continue;
+        const mine = byId.get(p.id);
+        if (!mine){
+          poems.push(p);
+          byId.set(p.id, p);
+          added++;
+          continue;
+        }
+        /* same poem on both sides: merge version histories */
+        const seen = new Set(mine.versions.map(v => v.ts + '\u0000' + v.text));
+        let grew = false;
+        for (const v of p.versions){
+          if (!seen.has(v.ts + '\u0000' + v.text)){
+            mine.versions.push(v);
+            seen.add(v.ts + '\u0000' + v.text);
+            grew = true;
+          }
+        }
+        if (grew){
+          mine.versions.sort((a,b) => (a.ts||'').localeCompare(b.ts||''));
+          updated++;
+        }
+        /* keep the title attached to the newer latest version */
+        const mineLast = mine.versions[mine.versions.length - 1];
+        const theirLast = p.versions[p.versions.length - 1];
+        if (theirLast && mineLast && (theirLast.ts||'') >= (mineLast.ts||'') && p.title !== mine.title){
+          mine.title = p.title;
+          updated++;
+        }
       }
       poems.sort((a,b) => (b.created||'').localeCompare(a.created||''));
       persist();
-      alert(added + ' poem(s) imported.');
+      alert(added + ' poem(s) added, ' + updated + ' updated.');
       renderList();
     } catch {
       alert('Could not read that file. It should be a JSON export from this app.');
