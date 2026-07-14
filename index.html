@@ -170,14 +170,24 @@
   }
   #viewNote{
     margin-top:34px;
+  }
+  #viewNote summary{
+    list-style:none;
+    cursor:pointer;
+    display:inline-block;
+    font-size:.8rem;
+    letter-spacing:.08em;
+    color:var(--muted);
+  }
+  #viewNote summary::-webkit-details-marker{display:none}
+  #viewNote summary:hover{color:var(--ink)}
+  #viewNote[open] summary{color:var(--ink)}
+  #viewNoteText{
+    margin-top:12px;
     font-size:.85rem;
     line-height:1.55;
     color:var(--muted);
     white-space:pre-wrap;
-  }
-  #viewNote::before{
-    content:"note \00B7 ";
-    letter-spacing:.08em;
   }
   .view-actions{margin-top:48px}
 
@@ -236,9 +246,13 @@
       <p id="viewDate"></p>
       <div id="versionRow"></div>
       <div id="viewText"></div>
-      <div id="viewNote" class="hidden"></div>
+      <details id="viewNote" class="hidden">
+        <summary>notes</summary>
+        <div id="viewNoteText"></div>
+      </details>
       <div class="view-actions">
         <button class="quiet" onclick="startEdit()">edit</button>
+        <button class="quiet danger hidden" id="delVersionBtn" onclick="deleteVersion()" style="margin-left:22px">delete this version</button>
       </div>
     </div>
     <div id="editMode" class="hidden">
@@ -437,12 +451,14 @@ function openPoem(id, vIndex){
   }
 
   document.getElementById('viewText').textContent = v.text;
+  document.getElementById('delVersionBtn').classList.toggle('hidden', p.versions.length < 2);
   const noteEl = document.getElementById('viewNote');
   if (v.note){
-    noteEl.textContent = v.note;
+    document.getElementById('viewNoteText').textContent = v.note;
     noteEl.classList.remove('hidden');
+    noteEl.open = false; /* start collapsed for each version */
   } else {
-    noteEl.textContent = '';
+    document.getElementById('viewNoteText').textContent = '';
     noteEl.classList.add('hidden');
   }
   document.getElementById('readMode').classList.remove('hidden');
@@ -478,6 +494,15 @@ function saveEdit(){
 }
 function cancelEdit(){
   openPoem(currentId, currentVersion);
+}
+function deleteVersion(){
+  const p = poems.find(x => x.id === currentId);
+  if (!p || p.versions.length < 2) return;
+  const v = p.versions[currentVersion];
+  if (!confirm('Delete the version from ' + fmtDate(v.ts) + '? Its text and note will be gone. This cannot be undone.')) return;
+  p.versions.splice(currentVersion, 1);
+  persist();
+  openPoem(currentId, Math.min(currentVersion, p.versions.length - 1));
 }
 function deletePoem(){
   const p = poems.find(x => x.id === currentId);
