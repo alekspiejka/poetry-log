@@ -531,6 +531,20 @@ function importData(ev){
     try {
       const incoming = JSON.parse(reader.result);
       if (!Array.isArray(incoming)) throw new Error('not a poem list');
+      const replace = confirm(
+        'Replace ALL poems in this browser with the contents of this file?\n\n' +
+        'OK = replace everything (the file becomes the truth here)\n' +
+        'Cancel = merge the file into what is already here'
+      );
+      if (replace){
+        poems = incoming.map(migrate).filter(p => p && p.id);
+        poems.sort((a,b) => (b.created||'').localeCompare(a.created||''));
+        persist();
+        alert(poems.length + ' poem(s) loaded, replacing the previous collection.');
+        renderList();
+        ev.target.value = '';
+        return;
+      }
       const byId = new Map(poems.map(p => [p.id, p]));
       let added = 0, updated = 0;
       for (const raw of incoming){
