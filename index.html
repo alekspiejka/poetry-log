@@ -421,24 +421,20 @@ function renderList(){
   }
 }
 
-/* ---- render plain text with *italic* spans (per line, DOM-built, no HTML injection) ---- */
+/* ---- render plain text with *italic* spans (may cross line breaks; DOM-built, no HTML injection) ---- */
 function renderStyled(el, text){
   el.textContent = '';
-  const lines = (text || '').split('\n');
-  lines.forEach((line, li) => {
-    if (li > 0) el.appendChild(document.createTextNode('\n'));
-    let rest = line;
-    const re = /\*([^*]+)\*/;
-    let m;
-    while ((m = re.exec(rest))){
-      if (m.index > 0) el.appendChild(document.createTextNode(rest.slice(0, m.index)));
-      const em = document.createElement('em');
-      em.textContent = m[1];
-      el.appendChild(em);
-      rest = rest.slice(m.index + m[0].length);
-    }
-    if (rest) el.appendChild(document.createTextNode(rest));
-  });
+  let rest = text || '';
+  const re = /\*([^*]+)\*/; /* [^*]+ includes newlines */
+  let m;
+  while ((m = re.exec(rest))){
+    if (m.index > 0) el.appendChild(document.createTextNode(rest.slice(0, m.index)));
+    const em = document.createElement('em');
+    em.textContent = m[1];
+    el.appendChild(em);
+    rest = rest.slice(m.index + m[0].length);
+  }
+  if (rest) el.appendChild(document.createTextNode(rest));
 }
 
 /* ---- read ---- */
