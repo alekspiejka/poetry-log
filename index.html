@@ -421,6 +421,26 @@ function renderList(){
   }
 }
 
+/* ---- render plain text with *italic* spans (per line, DOM-built, no HTML injection) ---- */
+function renderStyled(el, text){
+  el.textContent = '';
+  const lines = (text || '').split('\n');
+  lines.forEach((line, li) => {
+    if (li > 0) el.appendChild(document.createTextNode('\n'));
+    let rest = line;
+    const re = /\*([^*]+)\*/;
+    let m;
+    while ((m = re.exec(rest))){
+      if (m.index > 0) el.appendChild(document.createTextNode(rest.slice(0, m.index)));
+      const em = document.createElement('em');
+      em.textContent = m[1];
+      el.appendChild(em);
+      rest = rest.slice(m.index + m[0].length);
+    }
+    if (rest) el.appendChild(document.createTextNode(rest));
+  });
+}
+
 /* ---- read ---- */
 function openPoem(id, vIndex){
   const p = poems.find(x => x.id === id);
@@ -450,11 +470,11 @@ function openPoem(id, vIndex){
     });
   }
 
-  document.getElementById('viewText').textContent = v.text;
+  renderStyled(document.getElementById('viewText'), v.text);
   document.getElementById('delVersionBtn').classList.toggle('hidden', p.versions.length < 2);
   const noteEl = document.getElementById('viewNote');
   if (v.note){
-    document.getElementById('viewNoteText').textContent = v.note;
+    renderStyled(document.getElementById('viewNoteText'), v.note);
     noteEl.classList.remove('hidden');
     noteEl.open = false; /* start collapsed for each version */
   } else {
